@@ -44,7 +44,7 @@ def train_data(train_data_loader,num_epochs,classes=CLASSES):
         )
 
         
-        best_val_loss = float("inf")
+        best_trian_loss = float("inf")
 
         model.train()
 
@@ -60,6 +60,8 @@ def train_data(train_data_loader,num_epochs,classes=CLASSES):
                     {k: v.to(device) for k, v in t.items()}
                     for t in targets
                 ]
+                
+                optimizer.zero_grad()
 
                 losses= model(images, targets)
            
@@ -69,7 +71,7 @@ def train_data(train_data_loader,num_epochs,classes=CLASSES):
                 
 
 
-                optimizer.zero_grad()
+               
 
                 loss.backward()
 
@@ -99,9 +101,9 @@ def train_data(train_data_loader,num_epochs,classes=CLASSES):
                         
 
             
-            if avg_train_loss < best_val_loss:
+            if avg_train_loss < best_train_loss:
 
-                    best_val_loss = avg_train_loss
+                    best_train_loss = avg_train_loss
 
                     torch.save(model, "best_model.pth")
 

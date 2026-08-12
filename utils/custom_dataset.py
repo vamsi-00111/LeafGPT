@@ -93,8 +93,11 @@ class PlantDiseaseDataset(Dataset):
         
         if self.transform:
            image= self.transform(image)
+           
+        else:
+            tensor=torch.from_numpy(image)
             
-        tensor=torch.from_numpy(image)
+        
         tensor=tensor.permute(2,0,1).float()/255.0
         
         
