@@ -1,9 +1,8 @@
 
 import os
 from datetime import datetime
-from config.CONFIG import settings
 
-from dotenv import load_dotenv
+from config.CONFIG import settings
 from sqlalchemy import (
     create_engine,
     String,
@@ -22,25 +21,19 @@ from sqlalchemy.orm import (
 )
 
 
-# Load environment variables
-
-
-
-# Database configuration
 DATABASE_URL = settings.render_database_url
 
 if not DATABASE_URL:
     raise ValueError("DATABASE_URL is missing from .env")
 
 
-# Normalize Render's PostgreSQL URL for psycopg 3
+# Normalize Render PostgreSQL URL for psycopg 3
 db_url = make_url(DATABASE_URL)
 
 if db_url.drivername in ("postgres", "postgresql"):
     db_url = db_url.set(drivername="postgresql+psycopg")
 
 
-# Create engine
 engine = create_engine(
     db_url,
     pool_pre_ping=True,
@@ -48,16 +41,13 @@ engine = create_engine(
 )
 
 
-# PostgreSQL schema name
 SCHEMA_NAME = "agrodoctor"
 
 
-# ORM Base
 class Base(DeclarativeBase):
     pass
 
 
-# Diagnosis records table
 class DiagnosisRecord(Base):
 
     __tablename__ = "diagnosis_records"
@@ -68,14 +58,12 @@ class DiagnosisRecord(Base):
         {"schema": SCHEMA_NAME},
     )
 
-    # Primary key
     id: Mapped[int] = mapped_column(
         BigInteger,
         primary_key=True,
         autoincrement=True,
     )
 
-    # User information
     user_id: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
@@ -86,25 +74,64 @@ class DiagnosisRecord(Base):
         nullable=False,
     )
 
-    # Plant information
     plant_name: Mapped[str] = mapped_column(
         String(150),
         nullable=False,
     )
 
-    # Disease information
     disease_name: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
     )
 
-    # AI prescribed medication / treatment
     prescribed_medication: Mapped[str] = mapped_column(
         Text,
         nullable=False,
     )
 
-    # Automatically generated date and time
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+
+# Chat messages table
+class ChatMessage(Base):
+
+    __tablename__ = "chat_messages"
+
+    __table_args__ = (
+        Index("idx_chat_session_id", "session_id"),
+        Index(
+            "idx_chat_session_created",
+            "session_id",
+            "created_at",
+        ),
+        {"schema": SCHEMA_NAME},
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        primary_key=True,
+        autoincrement=True,
+    )
+
+    session_id: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+    )
+
+    role: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+    )
+
+    content: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -118,8 +145,6 @@ def create_database_schema():
         print("Connecting to PostgreSQL...")
 
         with engine.begin() as connection:
-
-            # Create schema if it doesn't exist
             connection.execute(
                 text(
                     f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA_NAME}"'
@@ -128,18 +153,15 @@ def create_database_schema():
 
         print(f"Schema '{SCHEMA_NAME}' created/verified.")
 
-        # Create tables
         Base.metadata.create_all(bind=engine)
 
         print("Database tables created successfully.")
         print("Table: agrodoctor.diagnosis_records")
+        print("Table: agrodoctor.chat_messages")
 
     except Exception:
         print("Database schema creation failed.")
         raise
-
-    finally:
-        engine.dispose()
 
 
 if __name__ == "__main__":

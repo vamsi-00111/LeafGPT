@@ -1,0 +1,414 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgroDoctor AI | AI Assistant</title>
+    <link rel="stylesheet" href="/css/style.css">
+
+    <style>
+        .assistant-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 260px;
+            gap: 20px;
+            align-items: start;
+        }
+
+        .chat-card {
+            display: flex;
+            flex-direction: column;
+            min-height: 650px;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        .chat-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .assistant-identity {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .assistant-avatar {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: var(--primary-light);
+            display: grid;
+            place-items: center;
+            font-size: 22px;
+        }
+
+        .online-indicator {
+            color: var(--success);
+            font-size: 10px;
+            margin-top: 5px;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 22px;
+            min-height: 400px;
+            max-height: 530px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            background: #fafcfb;
+        }
+
+        .message {
+            display: flex;
+            gap: 10px;
+            max-width: 90%;
+        }
+
+        .message.user {
+            align-self: flex-end;
+            flex-direction: row-reverse;
+        }
+
+        .message-avatar {
+            width: 32px;
+            height: 32px;
+            min-width: 32px;
+            display: grid;
+            place-items: center;
+            border-radius: 50%;
+            background: var(--primary-light);
+            font-size: 15px;
+        }
+
+        .message.user .message-avatar {
+            background: #e9edf8;
+        }
+
+        .message-content {
+            padding: 13px 15px;
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 4px 13px 13px 13px;
+            font-size: 13px;
+            line-height: 1.7;
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+        }
+
+        .message.user .message-content {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+            border-radius: 13px 4px 13px 13px;
+        }
+
+        .message-time {
+            color: var(--text-secondary);
+            font-size: 10px;
+            margin-top: 6px;
+        }
+
+        .message.user .message-time {
+            text-align: right;
+        }
+
+        .chat-input-area {
+            padding: 18px;
+            background: white;
+            border-top: 1px solid var(--border);
+        }
+
+        .chat-input-wrapper {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+
+        .chat-input {
+            flex: 1;
+            resize: none;
+            min-height: 48px;
+            max-height: 120px;
+            padding: 13px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            outline: none;
+            font-size: 13px;
+        }
+
+        .chat-input:focus {
+            border-color: var(--primary);
+        }
+
+        .send-btn {
+            height: 48px;
+            min-width: 85px;
+        }
+
+        .input-hint {
+            font-size: 10px;
+            color: var(--text-secondary);
+            margin-top: 10px;
+        }
+
+        .source-item {
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            margin-top: 10px;
+            background: white;
+        }
+
+        .source-name {
+            font-size: 12px;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .source-detail {
+            font-size: 10px;
+            color: var(--text-secondary);
+            margin-top: 6px;
+        }
+
+        .suggestion {
+            display: block;
+            width: 100%;
+            text-align: left;
+            padding: 11px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: white;
+            color: var(--text);
+            font-size: 11px;
+            margin-top: 9px;
+            line-height: 1.5;
+        }
+
+        .suggestion:hover {
+            background: var(--primary-light);
+            border-color: var(--secondary);
+        }
+
+        @media (max-width: 950px) {
+            .assistant-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 550px) {
+            .chat-card {
+                min-height: 580px;
+            }
+
+            .chat-messages {
+                padding: 13px;
+            }
+
+            .message {
+                max-width: 100%;
+            }
+
+            .chat-header {
+                padding: 14px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="app-layout">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">🌿</div>
+            <div>
+                <div class="brand-name">AgroDoctor AI</div>
+                <div class="brand-subtitle">INTELLIGENT AGRICULTURE</div>
+            </div>
+        </div>
+
+        <div class="nav-label">MAIN MENU</div>
+
+        <nav class="nav-menu">
+            <a href="/" class="nav-link">
+                <span class="nav-icon">▦</span> Dashboard
+            </a>
+            <a href="/detection" class="nav-link">
+                <span class="nav-icon">📷</span> Disease Detection
+            </a>
+            <a href="/assistant" class="nav-link active">
+                <span class="nav-icon">🤖</span> AI Assistant
+            </a>
+            <a href="/knowledge" class="nav-link">
+                <span class="nav-icon">📚</span> Knowledge Base
+            </a>
+            <a href="/history" class="nav-link">
+                <span class="nav-icon">📋</span> Diagnosis History
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            AgroDoctor AI<br>
+            Intelligent Plant Healthcare
+        </div>
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <h1 class="page-title">AI Agricultural Assistant</h1>
+                <p class="page-description">
+                    Ask questions about plant diseases, farming and treatments.
+                </p>
+            </div>
+
+            <div class="user-profile">
+                <div class="avatar">A</div>
+                Administrator
+            </div>
+        </header>
+
+        <section class="assistant-layout">
+
+            <div class="card chat-card">
+
+                <div class="chat-header">
+                    <div class="assistant-identity">
+                        <div class="assistant-avatar">🤖</div>
+                        <div>
+                            <div style="font-size:14px;font-weight:700;">
+                                AgroDoctor Assistant
+                            </div>
+                            <div class="online-indicator">
+                                ● Ready to help
+                            </div>
+                        </div>
+                    </div>
+
+                    <button id="newChatBtn" class="btn btn-secondary">
+                        + New Chat
+                    </button>
+                </div>
+
+                <div id="chatMessages" class="chat-messages">
+
+                    <div class="message assistant">
+                        <div class="message-avatar">🌿</div>
+                        <div>
+                            <div class="message-content">
+                                Hello! I'm your AgroDoctor AI assistant.
+
+                                I can help you understand plant diseases, symptoms, agricultural practices and treatment options.
+
+                                What would you like to know today?
+                            </div>
+                            <div class="message-time">AgroDoctor AI</div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="chat-input-area">
+
+                    <form id="chatForm">
+                        <div class="chat-input-wrapper">
+
+                            <textarea
+                                id="questionInput"
+                                class="chat-input"
+                                placeholder="Ask something about agriculture..."
+                                maxlength="2000"
+                                required
+                            ></textarea>
+
+                            <button
+                                type="submit"
+                                id="sendBtn"
+                                class="btn btn-primary send-btn"
+                            >
+                                Send ➤
+                            </button>
+
+                        </div>
+                    </form>
+
+                    <div class="input-hint">
+                        Maximum 2000 characters. Press Enter to send and Shift + Enter for a new line.
+                    </div>
+
+                    <div id="chatStatus" class="status"></div>
+
+                </div>
+
+            </div>
+
+            <aside>
+
+                <div class="card">
+                    <h2 class="card-title">Suggested Questions</h2>
+                    <p class="card-description">
+                        Select a question to get started.
+                    </p>
+
+                    <button class="suggestion" data-question="What are the common symptoms of fungal diseases in plants?">
+                        🌱 Common fungal disease symptoms
+                    </button>
+
+                    <button class="suggestion" data-question="How can I prevent powdery mildew in my crops?">
+                        🍃 Preventing powdery mildew
+                    </button>
+
+                    <button class="suggestion" data-question="What is the difference between bacterial and fungal plant diseases?">
+                        🔬 Bacterial vs fungal diseases
+                    </button>
+
+                    <button class="suggestion" data-question="What are the best practices for maintaining healthy soil?">
+                        🌾 Healthy soil management
+                    </button>
+                </div>
+
+                <div class="card" style="margin-top:18px;">
+                    <h2 class="card-title">Retrieved Sources</h2>
+                    <p class="card-description">
+                        Documents retrieved by your RAG system for the latest answer.
+                    </p>
+
+                    <div id="sourcesContainer" style="margin-top:12px;">
+                        <div class="empty-state">
+                            Sources will appear after your first question.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-top:18px;">
+                    <h2 class="card-title">About the Assistant</h2>
+                    <p class="card-description">
+                        Your questions are processed through the FastAPI chat endpoint.
+                        The backend handles retrieval and language-model generation.
+                    </p>
+                </div>
+
+            </aside>
+
+        </section>
+
+    </main>
+
+</div>
+
+<script src="/js/api.js"></script>
+<script src="/js/assistant.js"></script>
+
+</body>
+</html>

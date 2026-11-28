@@ -11,6 +11,7 @@ from api.routes.database import router as database_router
 from api.routes.chat import router as chat_router
 from api.routes.diagnosis import router as diagnosis_router
 from api.routes.document_routes import router as document_router
+from fastapi.middleware.cors import CORSMiddleware
 
 
 
@@ -39,6 +40,19 @@ app = FastAPI(
     description="AI-powered plant disease detection and agricultural assistance",
     version="1.0.0",
     lifespan=lifespan
+)
+
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 

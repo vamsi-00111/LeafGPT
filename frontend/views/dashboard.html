@@ -1,0 +1,161 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgroDoctor AI | Dashboard</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<div class="app-layout">
+
+    <aside class="sidebar">
+
+        <div class="brand">
+            <div class="brand-icon">🌿</div>
+            <div>
+                <div class="brand-name">AgroDoctor AI</div>
+                <div class="brand-subtitle">INTELLIGENT AGRICULTURE</div>
+            </div>
+        </div>
+
+        <div class="nav-label">MAIN MENU</div>
+
+        <nav class="nav-menu">
+            <a href="/" class="nav-link active">
+                <span class="nav-icon">▦</span> Dashboard
+            </a>
+
+            <a href="/detection" class="nav-link">
+                <span class="nav-icon">📷</span> Disease Detection
+            </a>
+
+            <a href="/assistant" class="nav-link">
+                <span class="nav-icon">🤖</span> AI Assistant
+            </a>
+
+            <a href="/knowledge" class="nav-link">
+                <span class="nav-icon">📚</span> Knowledge Base
+            </a>
+
+            <a href="/history" class="nav-link">
+                <span class="nav-icon">📋</span> Diagnosis History
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            AgroDoctor AI<br>
+            Intelligent Plant Healthcare
+        </div>
+
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <h1 class="page-title">Dashboard</h1>
+                <p class="page-description">
+                    Welcome to your intelligent plant healthcare platform.
+                </p>
+            </div>
+
+            <div class="user-profile">
+                <div class="avatar">A</div>
+                Administrator
+            </div>
+        </header>
+
+        <section class="card" style="margin-bottom:25px;">
+            <h2 class="card-title">Welcome to AgroDoctor AI 🌱</h2>
+            <p class="card-description">
+                Detect plant diseases, understand symptoms, receive
+                AI-powered treatment guidance and manage your agricultural
+                knowledge base from one platform.
+            </p>
+
+            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:20px;">
+                <a href="/detection" class="btn btn-primary">
+                    Start Disease Detection
+                </a>
+
+                <a href="/assistant" class="btn btn-secondary">
+                    Ask AI Assistant
+                </a>
+            </div>
+        </section>
+
+        <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px;margin-bottom:25px;">
+
+            <div class="card">
+                <div class="card-title">Disease Detection</div>
+                <h2 style="font-size:27px;margin:15px 0;color:var(--primary);">
+                    AI / ML
+                </h2>
+                <p class="card-description">
+                    Identify plant diseases from uploaded images.
+                </p>
+            </div>
+
+            <div class="card">
+                <div class="card-title">AI Agricultural Assistant</div>
+                <h2 style="font-size:27px;margin:15px 0;color:var(--primary);">
+                    RAG + LLM
+                </h2>
+                <p class="card-description">
+                    Get agricultural answers from your knowledge base.
+                </p>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Knowledge Storage</div>
+                <h2 style="font-size:27px;margin:15px 0;color:var(--primary);">
+                    Qdrant
+                </h2>
+                <p class="card-description">
+                    Upload and index agricultural documents.
+                </p>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Diagnosis Storage</div>
+                <h2 style="font-size:27px;margin:15px 0;color:var(--primary);">
+                    PostgreSQL
+                </h2>
+                <p class="card-description">
+                    Store and retrieve diagnosis history.
+                </p>
+            </div>
+
+        </section>
+
+        <section class="card">
+            <h2 class="card-title">System Health</h2>
+            <p class="card-description">
+                Live database health check from the FastAPI backend.
+            </p>
+
+            <div style="display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap;">
+                <button id="healthCheckBtn" class="btn btn-primary">
+                    Check Database Health
+                </button>
+
+                <span id="healthStatus" style="font-size:12px;color:var(--text-secondary);">
+                    Not checked yet
+                </span>
+            </div>
+
+            <pre id="healthResponse" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9f7;padding:15px;border-radius:9px;margin-top:15px;font-size:12px;display:none;"></pre>
+        </section>
+
+    </main>
+
+</div>
+
+<script src="/js/api.js"></script>
+<script src="/js/dashboard.js"></script>
+
+</body>
+</html>

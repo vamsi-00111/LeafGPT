@@ -1,0 +1,300 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnosis History | AgroDoctor AI</title>
+
+    <link rel="stylesheet" href="/css/style.css">
+
+    <style>
+        .history-container {
+            max-width: 1150px;
+            margin: 0 auto;
+        }
+
+        .history-intro {
+            margin-bottom: 25px;
+        }
+
+        .history-intro p {
+            color: #718096;
+            line-height: 1.6;
+        }
+
+        .history-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: end;
+            gap: 12px;
+            padding: 22px;
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 14px;
+            margin-bottom: 24px;
+        }
+
+        .history-field {
+            flex: 1;
+            min-width: 220px;
+        }
+
+        .history-field label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .history-field input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            outline: none;
+        }
+
+        .history-field input:focus {
+            border-color: #176b45;
+        }
+
+        .history-button {
+            padding: 12px 22px;
+            background: #176b45;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .history-button:hover {
+            background: #125638;
+        }
+
+        .history-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .history-summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .summary-card {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 20px;
+        }
+
+        .summary-card p {
+            color: #718096;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+
+        .summary-card h2 {
+            font-size: 28px;
+            color: #176b45;
+        }
+
+        .history-list {
+            display: grid;
+            gap: 16px;
+        }
+
+        .diagnosis-card {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 22px;
+        }
+
+        .diagnosis-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .diagnosis-header h3 {
+            color: #176b45;
+            margin-bottom: 5px;
+        }
+
+        .diagnosis-date {
+            color: #718096;
+            font-size: 13px;
+        }
+
+        .diagnosis-details {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 18px;
+        }
+
+        .detail-item label {
+            display: block;
+            color: #718096;
+            font-size: 12px;
+            margin-bottom: 6px;
+        }
+
+        .detail-item p {
+            font-weight: 500;
+            overflow-wrap: anywhere;
+            line-height: 1.5;
+        }
+
+        .history-message {
+            display: none;
+            padding: 18px;
+            margin-bottom: 18px;
+            border-radius: 10px;
+            line-height: 1.5;
+        }
+
+        .history-message.visible {
+            display: block;
+        }
+
+        .history-message.error {
+            background: #fff0f0;
+            color: #b42318;
+        }
+
+        .history-message.loading {
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+
+        .history-message.empty {
+            background: #f7faf8;
+            color: #53665a;
+            text-align: center;
+        }
+
+        .history-message.info {
+            background: #edf8f0;
+            color: #176b45;
+        }
+
+        .empty-icon {
+            font-size: 36px;
+            margin-bottom: 10px;
+        }
+
+        @media (max-width: 600px) {
+            .history-controls {
+                padding: 16px;
+            }
+
+            .diagnosis-card {
+                padding: 16px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="app-layout">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <h2>🌱 AgroDoctor AI</h2>
+            <p>Smart Agriculture Assistant</p>
+        </div>
+
+        <nav class="nav-menu">
+            <a href="/" class="nav-link">Dashboard</a>
+            <a href="/detection" class="nav-link">Disease Detection</a>
+            <a href="/assistant" class="nav-link">AI Assistant</a>
+            <a href="/knowledge" class="nav-link">Knowledge Base</a>
+            <a href="/history" class="nav-link active">Diagnosis History</a>
+        </nav>
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <h2>Diagnosis History</h2>
+        </header>
+
+        <div class="history-container">
+
+            <section class="history-intro">
+                <h1>Your Plant Health Records</h1>
+                <p>
+                    View previously recorded plant diagnoses,
+                    detected diseases, and prescribed treatments.
+                </p>
+            </section>
+
+            <section class="history-controls">
+
+                <div class="history-field">
+                    <label for="userIdInput">User ID</label>
+
+                    <input
+                        type="text"
+                        id="userIdInput"
+                        placeholder="Enter your registered user ID"
+                        maxlength="255"
+                    >
+                </div>
+
+                <button
+                    type="button"
+                    class="history-button"
+                    id="loadHistoryBtn"
+                >
+                    Load History
+                </button>
+
+            </section>
+
+            <div
+                id="historyMessage"
+                class="history-message"
+                role="status"
+                aria-live="polite"
+            ></div>
+
+            <section class="history-summary">
+
+                <div class="summary-card">
+                    <p>Total Diagnoses</p>
+                    <h2 id="totalDiagnoses">0</h2>
+                </div>
+
+                <div class="summary-card">
+                    <p>Different Plants</p>
+                    <h2 id="totalPlants">0</h2>
+                </div>
+
+            </section>
+
+            <section>
+                <h2 style="margin-bottom: 18px;">Previous Diagnoses</h2>
+
+                <div class="history-list" id="historyList"></div>
+            </section>
+
+        </div>
+
+    </main>
+
+</div>
+
+<script src="/js/api.js"></script>
+<script src="/js/history.js"></script>
+
+</body>
+</html>

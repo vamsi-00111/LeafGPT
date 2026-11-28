@@ -1,0 +1,362 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Knowledge Base | AgroDoctor AI</title>
+    <link rel="stylesheet" href="/css/style.css">
+
+    <style>
+        .knowledge-container {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .knowledge-intro {
+            margin-bottom: 28px;
+        }
+
+        .knowledge-intro p {
+            color: var(--text-muted, #718096);
+            line-height: 1.7;
+        }
+
+        .upload-card {
+            background: var(--surface, #fff);
+            border: 1px solid var(--border, #e5e7eb);
+            border-radius: 16px;
+            padding: 28px;
+            margin-bottom: 24px;
+        }
+
+        .upload-zone {
+            border: 2px dashed #a5c9b5;
+            background: #f7fbf8;
+            border-radius: 14px;
+            padding: 48px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.2s ease;
+        }
+
+        .upload-zone:hover,
+        .upload-zone.dragging {
+            border-color: #24784d;
+            background: #edf7f0;
+        }
+
+        .upload-icon {
+            font-size: 42px;
+            margin-bottom: 12px;
+        }
+
+        .upload-zone h3 {
+            margin-bottom: 8px;
+        }
+
+        .upload-zone p {
+            color: #718096;
+            font-size: 14px;
+        }
+
+        .file-details {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-top: 18px;
+            padding: 14px;
+            background: #f7faf8;
+            border: 1px solid #e2ebe5;
+            border-radius: 10px;
+        }
+
+        .file-details.visible {
+            display: flex;
+        }
+
+        .file-name {
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .file-size {
+            color: #718096;
+            font-size: 13px;
+        }
+
+        .upload-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 22px;
+        }
+
+        .upload-button {
+            background: #176b45;
+            color: white;
+            border: none;
+            padding: 12px 22px;
+            border-radius: 9px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .upload-button:hover {
+            background: #125638;
+        }
+
+        .upload-button:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        .secondary-button {
+            background: #eef2ef;
+            color: #34443a;
+            border: none;
+            padding: 12px 22px;
+            border-radius: 9px;
+            cursor: pointer;
+        }
+
+        .upload-status {
+            display: none;
+            margin-top: 20px;
+            padding: 14px;
+            border-radius: 10px;
+            line-height: 1.6;
+            overflow-wrap: anywhere;
+        }
+
+        .upload-status.visible {
+            display: block;
+        }
+
+        .upload-status.success {
+            background: #edf8f0;
+            color: #176b45;
+        }
+
+        .upload-status.error {
+            background: #fff0f0;
+            color: #b42318;
+        }
+
+        .upload-status.loading {
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+
+        .response-card {
+            display: none;
+            margin-top: 18px;
+            padding: 18px;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            background: #fafafa;
+        }
+
+        .response-card.visible {
+            display: block;
+        }
+
+        .response-card pre {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 16px;
+            margin-top: 24px;
+        }
+
+        .info-item {
+            background: var(--surface, #fff);
+            border: 1px solid var(--border, #e5e7eb);
+            padding: 20px;
+            border-radius: 12px;
+        }
+
+        .info-item h4 {
+            margin-bottom: 8px;
+        }
+
+        .info-item p {
+            color: #718096;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        @media (max-width: 600px) {
+            .upload-card {
+                padding: 18px;
+            }
+
+            .upload-zone {
+                padding: 35px 12px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="app-layout">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <h2>🌱 AgroDoctor AI</h2>
+            <p>Smart Agriculture Assistant</p>
+        </div>
+
+        <nav class="nav-menu">
+            <a href="/" class="nav-link">Dashboard</a>
+            <a href="/detection" class="nav-link">Disease Detection</a>
+            <a href="/assistant" class="nav-link">AI Assistant</a>
+            <a href="/knowledge" class="nav-link active">Knowledge Base</a>
+            <a href="/history" class="nav-link">Diagnosis History</a>
+        </nav>
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <h2>Knowledge Base</h2>
+        </header>
+
+        <div class="knowledge-container">
+
+            <section class="knowledge-intro">
+                <h1>Document Ingestion</h1>
+                <p>
+                    Upload agricultural research papers, crop guides,
+                    disease manuals, and other trusted documents.
+                    AgroDoctor AI can use indexed information to answer
+                    farmer questions.
+                </p>
+            </section>
+
+            <section class="upload-card">
+
+                <h2>Upload a document</h2>
+                <p style="color:#718096; margin: 8px 0 22px;">
+                    Select a document or drag it into the upload area.
+                </p>
+
+                <div class="upload-zone" id="uploadZone">
+                    <div class="upload-icon">📄</div>
+                    <h3>Drop your document here</h3>
+                    <p>or click to browse your files</p>
+                    <p>Supported formats: PDF, DOCX, TXT · Maximum 20 MB</p>
+
+                    <input
+                        type="file"
+                        id="documentInput"
+                        accept=".pdf,.docx,.txt"
+                        hidden
+                    >
+                </div>
+
+                <div class="file-details" id="fileDetails">
+                    <div>
+                        <div class="file-name" id="fileName"></div>
+                        <div class="file-size" id="fileSize"></div>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="secondary-button"
+                        id="removeFileBtn"
+                    >
+                        Remove
+                    </button>
+                </div>
+
+                <div class="upload-actions">
+                    <button
+                        type="button"
+                        class="upload-button"
+                        id="uploadBtn"
+                        disabled
+                    >
+                        Upload Document
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button"
+                        id="resetBtn"
+                    >
+                        Reset
+                    </button>
+                </div>
+
+                <div
+                    class="upload-status"
+                    id="uploadStatus"
+                    role="status"
+                    aria-live="polite"
+                ></div>
+
+                <div class="response-card" id="responseCard">
+                    <h3>Backend Response</h3>
+                    <pre id="responseContent"></pre>
+                </div>
+
+            </section>
+
+            <h2>How document ingestion works</h2>
+
+            <section class="info-grid">
+
+                <div class="info-item">
+                    <h4>📤 1. Upload</h4>
+                    <p>
+                        Your document is submitted to the FastAPI
+                        document ingestion endpoint.
+                    </p>
+                </div>
+
+                <div class="info-item">
+                    <h4>☁️ 2. Storage</h4>
+                    <p>
+                        Your backend handles document storage
+                        using its configured storage service.
+                    </p>
+                </div>
+
+                <div class="info-item">
+                    <h4>🧩 3. Processing</h4>
+                    <p>
+                        The ingestion pipeline extracts and processes
+                        document content into smaller chunks.
+                    </p>
+                </div>
+
+                <div class="info-item">
+                    <h4>🔎 4. Retrieval</h4>
+                    <p>
+                        Indexed document information can be retrieved
+                        by AgroDoctor AI when answering questions.
+                    </p>
+                </div>
+
+            </section>
+
+        </div>
+
+    </main>
+
+</div>
+
+<script src="/js/api.js"></script>
+<script src="/js/knowledge.js"></script>
+
+</body>
+</html>
