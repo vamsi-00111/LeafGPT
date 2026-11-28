@@ -25,8 +25,6 @@ COPY services ./services
 COPY utils ./utils
 COPY model_training ./model_training
 
-# Copy model weights
-COPY best_model.pth ./best_model.pth
 
 RUN mkdir -p logs
 

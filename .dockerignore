@@ -10,3 +10,4 @@ node_modules/
 logs/
 plant-disease-1/
 experiments.ipynb
+*.pth

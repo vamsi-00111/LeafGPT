@@ -138,9 +138,9 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # ------------------------------------------
+      # ==========================================
       # VERIFY CONFIGURATION
-      # ------------------------------------------
+      # ==========================================
       - name: Verify Deployment Configuration
         run: |
           set -e
@@ -161,9 +161,9 @@ jobs:
 
           echo "Deployment configuration verified."
 
-      # ------------------------------------------
+      # ==========================================
       # AWS AUTHENTICATION
-      # ------------------------------------------
+      # ==========================================
       - name: Verify AWS Identity
         run: aws sts get-caller-identity
 
@@ -226,22 +226,73 @@ jobs:
       # PREPARE EC2 DEPLOYMENT DIRECTORY
       # ==========================================
       - name: Prepare Deployment Directory
+        env:
+          QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+          QDRANT_ENDPOINT: ${{ secrets.QDRANT_ENDPOINT }}
+          QDRANT_COLLECTION: ${{ secrets.QDRANT_COLLECTION }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CHAT_MODEL_NAME: ${{ secrets.CHAT_MODEL_NAME }}
+          HUGGING_FACE_API_KEY: ${{ secrets.HUGGING_FACE_API_KEY }}
+          EMBEDDING_MODEL_NAME: ${{ secrets.EMBEDDING_MODEL_NAME }}
+          RENDER_DATABASE_URL: ${{ secrets.RENDER_DATABASE_URL }}
+          S3_BUCKET_NAME: plant-disease-storage
+          EMBEDDING_DIMENSION: "1024"
+
         run: |
-          set -e
+          set -euo pipefail
 
           DEPLOY_DIR="/opt/agrodoctor-ai"
 
-          sudo mkdir -p "$DEPLOY_DIR"
+          sudo mkdir -p "$DEPLOY_DIR/models"
           sudo chown "$USER":"$(id -gn)" "$DEPLOY_DIR"
 
           cp docker-compose.yml "$DEPLOY_DIR/docker-compose.yml"
 
-          if [ ! -f "$DEPLOY_DIR/.env" ]; then
-            echo "Production .env file is missing!"
-            exit 1
+          # Validate required application configuration
+          for name in QDRANT_API_KEY QDRANT_ENDPOINT GROQ_API_KEY HUGGING_FACE_API_KEY RENDER_DATABASE_URL; do
+            if [ -z "${!name:-}" ]; then
+              echo "Required GitHub Secret is missing: $name"
+              exit 1
+            fi
+          done
+
+          # Create protected environment file
+          umask 077
+          ENV_FILE="$(mktemp)"
+
+          trap 'rm -f "$ENV_FILE"' EXIT
+
+          printf '%s\n' \
+            "QDRANT_API_KEY=$QDRANT_API_KEY" \
+            "QDRANT_ENDPOINT=$QDRANT_ENDPOINT" \
+            "QDRANT_COLLECTION=${QDRANT_COLLECTION:-agrodoctor_knowledge}" \
+            "GROQ_API_KEY=$GROQ_API_KEY" \
+            "CHAT_MODEL_NAME=${CHAT_MODEL_NAME:-openai/gpt-oss-120b}" \
+            "HUGGING_FACE_API_KEY=$HUGGING_FACE_API_KEY" \
+            "EMBEDDING_MODEL_NAME=${EMBEDDING_MODEL_NAME:-BAAI/bge-m3}" \
+            "EMBEDDING_DIMENSION=$EMBEDDING_DIMENSION" \
+            "RENDER_DATABASE_URL=$RENDER_DATABASE_URL" \
+            "S3_BUCKET_NAME=$S3_BUCKET_NAME" \
+            "AWS_REGION=$AWS_REGION" > "$ENV_FILE"
+
+          # Install .env with private permissions.
+          # Runner user must be able to read it for Docker Compose.
+          sudo install -o "$USER" -g "$(id -gn)" -m 600 \
+            "$ENV_FILE" "$DEPLOY_DIR/.env"
+
+          # Download model only if missing
+          MODEL_PATH="$DEPLOY_DIR/models/best_model.pth"
+
+          if ! sudo test -s "$MODEL_PATH"; then
+            sudo aws s3 cp \
+              "s3://$S3_BUCKET_NAME/best_model.pth" \
+              "$MODEL_PATH" \
+              --region "$AWS_REGION"
           fi
 
-          echo "Deployment directory ready."
+          sudo chmod 644 "$MODEL_PATH"
+
+          echo "Production configuration and model verified."
 
       # ==========================================
       # DEPLOY CONTAINERS

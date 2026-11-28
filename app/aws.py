@@ -12,19 +12,28 @@ from config.CONFIG import settings
 
 class S3DocumentStorage:
 
+
     def __init__(self):
         self.bucket_name = settings.s3_bucket_name
 
-        # Uses AWS credential chain:
-        # Local AWS profile, environment credentials,
-        # or IAM role when deployed.
+        # Use explicit credentials only when both are configured.
+        # Otherwise, Boto3 uses its default credential chain,
+        # including the EC2 instance IAM role.
+
+        aws_credentials = {}
+
+        if settings.aws_access_key_id and settings.aws_secret_access_key:
+            aws_credentials = {
+                "aws_access_key_id": settings.aws_access_key_id,
+                "aws_secret_access_key": settings.aws_secret_access_key,
+            }
 
         self.s3 = boto3.client(
             "s3",
-            aws_access_key_id=settings.aws_access_key_id,
-            aws_secret_access_key=settings.aws_secret_access_key,
-            region_name=settings.aws_region
+            region_name=settings.aws_region,
+            **aws_credentials
         )
+
 
 
     @staticmethod
@@ -39,7 +48,7 @@ class S3DocumentStorage:
 
         return sha256.hexdigest()
 
-    
+
     def upload_document(
         self,
         document_bytes: bytes,
@@ -111,5 +120,5 @@ class S3DocumentStorage:
             "status": "deleted",
             "s3_key": s3_key
         }
-    
+
 

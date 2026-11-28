@@ -1,18 +1,21 @@
 
 services:
   backend:
-    image: ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/agrodoctor-backend:latest
+    image: ${AWS_ACCOUNT_ID:-889038136602}.dkr.ecr.${AWS_REGION:-ap-southeast-2}.amazonaws.com/agrodoctor-backend:latest
     container_name: agrodoctor-backend
     restart: unless-stopped
 
     env_file:
       - /opt/agrodoctor-ai/.env
 
+    volumes:
+      - /opt/agrodoctor-ai/models/best_model.pth:/app/best_model.pth:ro
+
     expose:
       - "8000"
 
   frontend:
-    image: ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/agrodoctor-frontend:latest
+    image: ${AWS_ACCOUNT_ID:-889038136602}.dkr.ecr.${AWS_REGION:-ap-southeast-2}.amazonaws.com/agrodoctor-frontend:latest
     container_name: agrodoctor-frontend
     restart: unless-stopped
 
