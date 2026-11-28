@@ -1,0 +1,26 @@
+
+services:
+  backend:
+    image: ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/agrodoctor-backend:latest
+    container_name: agrodoctor-backend
+    restart: unless-stopped
+
+    env_file:
+      - /opt/agrodoctor-ai/.env
+
+    expose:
+      - "8000"
+
+  frontend:
+    image: ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/agrodoctor-frontend:latest
+    container_name: agrodoctor-frontend
+    restart: unless-stopped
+
+    environment:
+      BACKEND_URL: http://backend:8000
+
+    ports:
+      - "3000:3000"
+
+    depends_on:
+      - backend

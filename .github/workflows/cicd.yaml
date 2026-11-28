@@ -95,7 +95,7 @@ jobs:
           find public/js -name "*.js" -exec node --check {} \;
 
   # ==========================================
-  # 3. DOCKER VALIDATION
+  # 3. DOCKER BUILD VALIDATION
   # ==========================================
   docker-check:
     name: Docker Build Validation
@@ -120,6 +120,7 @@ jobs:
   # ==========================================
   deploy:
     name: Deploy to AWS EC2
+
     runs-on: [self-hosted, linux, x64, agrodoctor, ec2]
 
     needs:
@@ -137,9 +138,34 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Verify AWS Identity
+      # ------------------------------------------
+      # VERIFY CONFIGURATION
+      # ------------------------------------------
+      - name: Verify Deployment Configuration
         run: |
-          aws sts get-caller-identity
+          set -e
+
+          test -n "$AWS_REGION" || {
+            echo "AWS_REGION is missing"
+            exit 1
+          }
+
+          test -n "$AWS_ACCOUNT_ID" || {
+            echo "AWS_ACCOUNT_ID is missing"
+            exit 1
+          }
+
+          test -f Dockerfile
+          test -f frontend/Dockerfile
+          test -f docker-compose.yml
+
+          echo "Deployment configuration verified."
+
+      # ------------------------------------------
+      # AWS AUTHENTICATION
+      # ------------------------------------------
+      - name: Verify AWS Identity
+        run: aws sts get-caller-identity
 
       - name: Login to Amazon ECR
         run: |
@@ -150,9 +176,9 @@ jobs:
             --password-stdin \
             "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
 
-      # ------------------------------------------
-      # BACKEND IMAGE
-      # ------------------------------------------
+      # ==========================================
+      # BACKEND DOCKER IMAGE
+      # ==========================================
       - name: Build Backend Image
         run: |
           docker build \
@@ -173,9 +199,9 @@ jobs:
           docker push "$ECR/agrodoctor-backend:${GITHUB_SHA}"
           docker push "$ECR/agrodoctor-backend:latest"
 
-      # ------------------------------------------
-      # FRONTEND IMAGE
-      # ------------------------------------------
+      # ==========================================
+      # FRONTEND DOCKER IMAGE
+      # ==========================================
       - name: Build Frontend Image
         run: |
           docker build \
@@ -196,27 +222,58 @@ jobs:
           docker push "$ECR/agrodoctor-frontend:${GITHUB_SHA}"
           docker push "$ECR/agrodoctor-frontend:latest"
 
-      # ------------------------------------------
+      # ==========================================
+      # PREPARE EC2 DEPLOYMENT DIRECTORY
+      # ==========================================
+      - name: Prepare Deployment Directory
+        run: |
+          set -e
+
+          DEPLOY_DIR="/opt/agrodoctor-ai"
+
+          sudo mkdir -p "$DEPLOY_DIR"
+          sudo chown "$USER":"$(id -gn)" "$DEPLOY_DIR"
+
+          cp docker-compose.yml "$DEPLOY_DIR/docker-compose.yml"
+
+          if [ ! -f "$DEPLOY_DIR/.env" ]; then
+            echo "Production .env file is missing!"
+            exit 1
+          fi
+
+          echo "Deployment directory ready."
+
+      # ==========================================
       # DEPLOY CONTAINERS
-      # ------------------------------------------
+      # ==========================================
       - name: Deploy AgroDoctor AI
         run: |
           set -e
 
-          cd "$GITHUB_WORKSPACE"
+          cd /opt/agrodoctor-ai
 
           docker compose pull
 
           docker compose up -d --remove-orphans
 
-          docker image prune -f
-
+      # ==========================================
+      # VERIFY DEPLOYMENT
+      # ==========================================
       - name: Verify Running Containers
         run: |
+          set -e
+
+          cd /opt/agrodoctor-ai
+
           docker compose ps
+
+          docker inspect agrodoctor-backend \
+            --format='Backend status: {{.State.Status}}'
+
+          docker inspect agrodoctor-frontend \
+            --format='Frontend status: {{.State.Status}}'
 
       - name: Deployment Successful
         run: |
           echo "AgroDoctor AI deployed successfully!"
           echo "Commit: $GITHUB_SHA"
-  

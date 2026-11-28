@@ -1,0 +1,12 @@
+
+.venv/
+__pycache__/
+*.py[cod]
+.git/
+.env
+node_modules/
+.pytest_cache/
+.ipynb_checkpoints/
+logs/
+plant-disease-1/
+experiments.ipynb
