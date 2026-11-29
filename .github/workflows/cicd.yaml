@@ -1,120 +1,4 @@
 
-name: AgroDoctor AI CI/CD
-
-on:
-  push:
-    branches:
-      - main
-      - develop
-    paths-ignore:
-      - 'README.md'
-      - '**/README.md'
-
-  pull_request:
-    branches:
-      - main
-      - develop
-    paths-ignore:
-      - 'README.md'
-      - '**/README.md'
-
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency:
-  group: agrodoctor-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  PYTHON_VERSION: "3.11"
-  NODE_VERSION: "22"
-
-jobs:
-
-  # ==========================================
-  # 1. BACKEND VALIDATION
-  # ==========================================
-  backend-check:
-    name: Backend Validation
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          version: "0.8.15"
-
-      - name: Install Dependencies
-        run: uv sync --frozen --no-dev --no-install-project
-
-      - name: Check Python Syntax
-        run: |
-          uv run --no-sync python -m compileall -q \
-            api app config database helper services model_training utils
-
-  # ==========================================
-  # 2. FRONTEND VALIDATION
-  # ==========================================
-  frontend-check:
-    name: Frontend Validation
-    runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: frontend
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Check Server Syntax
-        run: node --check server.js
-
-      - name: Check Frontend JavaScript
-        run: |
-          find public/js -name "*.js" -exec node --check {} \;
-
-  # ==========================================
-  # 3. DOCKER BUILD VALIDATION
-  # ==========================================
-  docker-check:
-    name: Docker Build Validation
-    runs-on: ubuntu-latest
-
-    needs:
-      - backend-check
-      - frontend-check
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Build Backend Image
-        run: docker build -t agrodoctor-backend:test .
-
-      - name: Build Frontend Image
-        run: docker build -t agrodoctor-frontend:test ./frontend
-
   # ==========================================
   # 4. DEPLOY TO AWS EC2
   # ==========================================
@@ -123,6 +7,9 @@ jobs:
 
     runs-on: [self-hosted, linux, x64, agrodoctor, ec2]
 
+    environment:
+      name: production  # CHANGE to your exact GitHub Environment name
+
     needs:
       - backend-check
       - frontend-check
@@ -130,9 +17,24 @@ jobs:
 
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
+    # All values are loaded from GitHub Environment Secrets
     env:
-      AWS_REGION: ${{ vars.AWS_REGION }}
-      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+
+      QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+      QDRANT_ENDPOINT: ${{ secrets.QDRANT_ENDPOINT }}
+      QDRANT_COLLECTION: ${{ secrets.QDRANT_COLLECTION }}
+
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      CHAT_MODEL_NAME: ${{ secrets.CHAT_MODEL_NAME }}
+
+      HUGGING_FACE_API_KEY: ${{ secrets.HUGGING_FACE_API_KEY }}
+      EMBEDDING_MODEL_NAME: ${{ secrets.EMBEDDING_MODEL_NAME }}
+      EMBEDDING_DIMENSION: ${{ secrets.EMBEDDING_DIMENSION }}
+
+      RENDER_DATABASE_URL: ${{ secrets.RENDER_DATABASE_URL }}
+      S3_BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
 
     steps:
       - name: Checkout Repository
@@ -143,17 +45,14 @@ jobs:
       # ==========================================
       - name: Verify Deployment Configuration
         run: |
-          set -e
+          set -euo pipefail
 
-          test -n "$AWS_REGION" || {
-            echo "AWS_REGION is missing"
-            exit 1
-          }
-
-          test -n "$AWS_ACCOUNT_ID" || {
-            echo "AWS_ACCOUNT_ID is missing"
-            exit 1
-          }
+          for name in AWS_REGION AWS_ACCOUNT_ID; do
+            if [ -z "${!name:-}" ]; then
+              echo "Required Environment Secret is missing: $name"
+              exit 1
+            fi
+          done
 
           test -f Dockerfile
           test -f frontend/Dockerfile
@@ -169,6 +68,8 @@ jobs:
 
       - name: Login to Amazon ECR
         run: |
+          set -euo pipefail
+
           aws ecr get-login-password \
             --region "$AWS_REGION" | \
             docker login \
@@ -181,6 +82,8 @@ jobs:
       # ==========================================
       - name: Build Backend Image
         run: |
+          set -euo pipefail
+
           docker build \
             -t agrodoctor-backend:${GITHUB_SHA} \
             -t agrodoctor-backend:latest \
@@ -188,6 +91,8 @@ jobs:
 
       - name: Tag and Push Backend Image
         run: |
+          set -euo pipefail
+
           ECR="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
 
           docker tag agrodoctor-backend:${GITHUB_SHA} \
@@ -204,6 +109,8 @@ jobs:
       # ==========================================
       - name: Build Frontend Image
         run: |
+          set -euo pipefail
+
           docker build \
             -t agrodoctor-frontend:${GITHUB_SHA} \
             -t agrodoctor-frontend:latest \
@@ -211,6 +118,8 @@ jobs:
 
       - name: Tag and Push Frontend Image
         run: |
+          set -euo pipefail
+
           ECR="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
 
           docker tag agrodoctor-frontend:${GITHUB_SHA} \
@@ -226,35 +135,36 @@ jobs:
       # PREPARE EC2 DEPLOYMENT DIRECTORY
       # ==========================================
       - name: Prepare Deployment Directory
-        env:
-          QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
-          QDRANT_ENDPOINT: ${{ secrets.QDRANT_ENDPOINT }}
-          QDRANT_COLLECTION: ${{ secrets.QDRANT_COLLECTION }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          CHAT_MODEL_NAME: ${{ secrets.CHAT_MODEL_NAME }}
-          HUGGING_FACE_API_KEY: ${{ secrets.HUGGING_FACE_API_KEY }}
-          EMBEDDING_MODEL_NAME: ${{ secrets.EMBEDDING_MODEL_NAME }}
-          RENDER_DATABASE_URL: ${{ secrets.RENDER_DATABASE_URL }}
-          S3_BUCKET_NAME: plant-disease-storage
-          EMBEDDING_DIMENSION: "1024"
-
         run: |
           set -euo pipefail
 
           DEPLOY_DIR="/opt/agrodoctor-ai"
 
+          # Validate required application secrets
+          for name in \
+            QDRANT_API_KEY \
+            QDRANT_ENDPOINT \
+            GROQ_API_KEY \
+            HUGGING_FACE_API_KEY \
+            RENDER_DATABASE_URL \
+            S3_BUCKET_NAME
+          do
+            if [ -z "${!name:-}" ]; then
+              echo "Required Environment Secret is missing: $name"
+              exit 1
+            fi
+          done
+
+          # Apply defaults for optional configuration
+          QDRANT_COLLECTION="${QDRANT_COLLECTION:-agrodoctor_knowledge}"
+          CHAT_MODEL_NAME="${CHAT_MODEL_NAME:-openai/gpt-oss-120b}"
+          EMBEDDING_MODEL_NAME="${EMBEDDING_MODEL_NAME:-BAAI/bge-m3}"
+          EMBEDDING_DIMENSION="${EMBEDDING_DIMENSION:-1024}"
+
           sudo mkdir -p "$DEPLOY_DIR/models"
           sudo chown "$USER":"$(id -gn)" "$DEPLOY_DIR"
 
           cp docker-compose.yml "$DEPLOY_DIR/docker-compose.yml"
-
-          # Validate required application configuration
-          for name in QDRANT_API_KEY QDRANT_ENDPOINT GROQ_API_KEY HUGGING_FACE_API_KEY RENDER_DATABASE_URL; do
-            if [ -z "${!name:-}" ]; then
-              echo "Required GitHub Secret is missing: $name"
-              exit 1
-            fi
-          done
 
           # Create protected environment file
           umask 077
@@ -265,18 +175,16 @@ jobs:
           printf '%s\n' \
             "QDRANT_API_KEY=$QDRANT_API_KEY" \
             "QDRANT_ENDPOINT=$QDRANT_ENDPOINT" \
-            "QDRANT_COLLECTION=${QDRANT_COLLECTION:-agrodoctor_knowledge}" \
+            "QDRANT_COLLECTION=$QDRANT_COLLECTION" \
             "GROQ_API_KEY=$GROQ_API_KEY" \
-            "CHAT_MODEL_NAME=${CHAT_MODEL_NAME:-openai/gpt-oss-120b}" \
+            "CHAT_MODEL_NAME=$CHAT_MODEL_NAME" \
             "HUGGING_FACE_API_KEY=$HUGGING_FACE_API_KEY" \
-            "EMBEDDING_MODEL_NAME=${EMBEDDING_MODEL_NAME:-BAAI/bge-m3}" \
+            "EMBEDDING_MODEL_NAME=$EMBEDDING_MODEL_NAME" \
             "EMBEDDING_DIMENSION=$EMBEDDING_DIMENSION" \
             "RENDER_DATABASE_URL=$RENDER_DATABASE_URL" \
             "S3_BUCKET_NAME=$S3_BUCKET_NAME" \
             "AWS_REGION=$AWS_REGION" > "$ENV_FILE"
 
-          # Install .env with private permissions.
-          # Runner user must be able to read it for Docker Compose.
           sudo install -o "$USER" -g "$(id -gn)" -m 600 \
             "$ENV_FILE" "$DEPLOY_DIR/.env"
 
@@ -299,7 +207,7 @@ jobs:
       # ==========================================
       - name: Deploy AgroDoctor AI
         run: |
-          set -e
+          set -euo pipefail
 
           cd /opt/agrodoctor-ai
 
@@ -312,7 +220,7 @@ jobs:
       # ==========================================
       - name: Verify Running Containers
         run: |
-          set -e
+          set -euo pipefail
 
           cd /opt/agrodoctor-ai
 
