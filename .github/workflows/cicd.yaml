@@ -3,14 +3,9 @@ name: AgroDoctor AI CI/CD
 
 on:
   push:
-    branches:
-      - main
-      - develop
-
+    branches: [main, develop]
   pull_request:
-    branches:
-      - main
-      - develop
+    branches: [main, develop]
 
 permissions:
   contents: read
@@ -22,34 +17,22 @@ env:
 
 jobs:
 
-  # ==========================================
-  # 1. BACKEND CHECK
-  # ==========================================
-
+  # 1. BACKEND VALIDATION
   backend-check:
     name: Backend Validation
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Compile Python files
         run: |
           python -m compileall -q \
-            app \
-            api \
-            config \
-            database \
-            helper \
-            services \
-            utils \
-            model_training
+            app api config database helper services utils model_training
 
       - name: Verify backend files
         run: |
@@ -59,12 +42,7 @@ jobs:
           test -f app/main.py
           test -f config/CONFIG.py
 
-          echo "Backend validation passed."
-
-  # ==========================================
-  # 2. FRONTEND CHECK
-  # ==========================================
-
+  # 2. FRONTEND VALIDATION
   frontend-check:
     name: Frontend Validation
     runs-on: ubuntu-latest
@@ -74,21 +52,17 @@ jobs:
         working-directory: frontend
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      - run: npm ci
 
-      - name: Run frontend tests
-        run: npm test --if-present
+      - run: npm test --if-present
 
       - name: Verify frontend files
         run: |
@@ -99,19 +73,13 @@ jobs:
           test -d public
           test -d views
 
-          echo "Frontend validation passed."
-
-  # ==========================================
-  # 3. DOCKER CONFIGURATION CHECK
-  # ==========================================
-
+  # 3. DOCKER VALIDATION
   docker-check:
     name: Docker Configuration Validation
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Verify Docker files
         run: |
@@ -119,19 +87,105 @@ jobs:
           test -f frontend/Dockerfile
           test -f docker-compose.yml
 
-      - name: Validate Docker Compose
+      - name: Validate Compose
         run: |
           export ECR_REGISTRY="889038136602.dkr.ecr.ap-southeast-2.amazonaws.com"
           export IMAGE_TAG="validation"
-
           docker compose config --quiet
 
-          echo "Docker Compose validation passed."
+  # 4. BUILD AND PUSH IMAGES
+  build-and-push:
+    name: Build and Push Docker Images
+    runs-on: ubuntu-latest
 
-  # ==========================================
-  # 4. DEPLOY TO AWS EC2
-  # ==========================================
+    environment:
+      name: production
 
+    needs:
+      - backend-check
+      - frontend-check
+      - docker-check
+
+    if: >
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main'
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_ACTIONS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Verify AWS identity and ECR
+        run: |
+          set -euo pipefail
+
+          aws sts get-caller-identity
+
+          aws ecr describe-repositories \
+            --repository-names \
+              "$BACKEND_ECR_REPOSITORY" \
+              "$FRONTEND_ECR_REPOSITORY" \
+            --region "$AWS_REGION"
+
+      - name: Login to Amazon ECR
+        run: |
+          set -euo pipefail
+
+          ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login \
+              --username AWS \
+              --password-stdin "$ECR_REGISTRY"
+
+      - name: Build and push backend
+        run: |
+          set -euo pipefail
+
+          ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          IMAGE="$ECR_REGISTRY/$BACKEND_ECR_REPOSITORY"
+
+          docker build --pull \
+            -t "$IMAGE:$GITHUB_SHA" \
+            -t "$IMAGE:latest" \
+            .
+
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"
+
+      - name: Build and push frontend
+        run: |
+          set -euo pipefail
+
+          ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          IMAGE="$ECR_REGISTRY/$FRONTEND_ECR_REPOSITORY"
+
+          docker build --pull \
+            -t "$IMAGE:$GITHUB_SHA" \
+            -t "$IMAGE:latest" \
+            ./frontend
+
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"
+
+      - name: Logout from ECR
+        if: always()
+        run: |
+          ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          docker logout "$ECR_REGISTRY" || true
+
+  # 5. DEPLOY TO EC2
   deploy:
     name: Deploy to AWS EC2
 
@@ -144,6 +198,7 @@ jobs:
       - backend-check
       - frontend-check
       - docker-check
+      - build-and-push
 
     if: >
       github.event_name == 'push' &&
@@ -165,24 +220,13 @@ jobs:
       EMBEDDING_DIMENSION: ${{ secrets.EMBEDDING_DIMENSION }}
 
       RENDER_DATABASE_URL: ${{ secrets.RENDER_DATABASE_URL }}
-
       S3_BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
 
     steps:
+      - uses: actions/checkout@v4
 
-      # --------------------------------------
-      # CHECKOUT
-      # --------------------------------------
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # --------------------------------------
-      # VALIDATE SECRETS
-      # --------------------------------------
-
+      # Validate configuration
       - name: Validate deployment configuration
-        shell: bash
         run: |
           set -euo pipefail
 
@@ -198,120 +242,21 @@ jobs:
 
           for SECRET_NAME in "${REQUIRED_SECRETS[@]}"; do
             if [ -z "${!SECRET_NAME:-}" ]; then
-              echo "::error::Required GitHub Environment Secret is missing: $SECRET_NAME"
+              echo "::error::Missing GitHub Environment Secret: $SECRET_NAME"
               exit 1
             fi
           done
 
-          test -f Dockerfile
-          test -f frontend/Dockerfile
           test -f docker-compose.yml
 
-          echo "Deployment configuration validated."
-
-      # --------------------------------------
-      # VERIFY AWS IAM ROLE
-      # --------------------------------------
-
-      - name: Verify AWS identity
-        shell: bash
+      # EC2 uses its own attached IAM role
+      - name: Verify EC2 AWS identity
         run: |
           set -euo pipefail
-
           aws sts get-caller-identity
 
-          echo "AWS IAM authentication successful."
-
-      # --------------------------------------
-      # VERIFY ECR REPOSITORIES
-      # --------------------------------------
-
-      - name: Verify ECR repositories
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          aws ecr describe-repositories \
-            --repository-names \
-              "$BACKEND_ECR_REPOSITORY" \
-              "$FRONTEND_ECR_REPOSITORY" \
-            --region "$AWS_REGION"
-
-          echo "ECR repositories verified."
-
-      # --------------------------------------
-      # LOGIN TO ECR
-      # --------------------------------------
-
-      - name: Login to Amazon ECR
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-
-          aws ecr get-login-password \
-            --region "$AWS_REGION" |
-            docker login \
-              --username AWS \
-              --password-stdin "$ECR_REGISTRY"
-
-          echo "ECR login successful."
-
-      # --------------------------------------
-      # BUILD AND PUSH BACKEND
-      # --------------------------------------
-
-      - name: Build and push backend image
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-
-          BACKEND_IMAGE="$ECR_REGISTRY/$BACKEND_ECR_REPOSITORY"
-
-          docker build \
-            --pull \
-            -t "$BACKEND_IMAGE:$GITHUB_SHA" \
-            -t "$BACKEND_IMAGE:latest" \
-            .
-
-          docker push "$BACKEND_IMAGE:$GITHUB_SHA"
-          docker push "$BACKEND_IMAGE:latest"
-
-          echo "Backend image pushed successfully."
-
-      # --------------------------------------
-      # BUILD AND PUSH FRONTEND
-      # --------------------------------------
-
-      - name: Build and push frontend image
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-
-          FRONTEND_IMAGE="$ECR_REGISTRY/$FRONTEND_ECR_REPOSITORY"
-
-          docker build \
-            --pull \
-            -t "$FRONTEND_IMAGE:$GITHUB_SHA" \
-            -t "$FRONTEND_IMAGE:latest" \
-            ./frontend
-
-          docker push "$FRONTEND_IMAGE:$GITHUB_SHA"
-          docker push "$FRONTEND_IMAGE:latest"
-
-          echo "Frontend image pushed successfully."
-
-      # --------------------------------------
-      # PREPARE DEPLOYMENT DIRECTORY
-      # --------------------------------------
-
-      - name: Prepare EC2 deployment directory
-        shell: bash
+      # Prepare deployment directory
+      - name: Prepare deployment directory
         run: |
           set -euo pipefail
 
@@ -324,12 +269,7 @@ jobs:
 
           cp docker-compose.yml "$DEPLOY_DIR/docker-compose.yml"
 
-          echo "Deployment directory prepared."
-
-      # --------------------------------------
-      # CREATE APPLICATION ENVIRONMENT FILE
-      # --------------------------------------
-
+      # Create application environment
       - name: Configure application environment
         shell: bash
         run: |
@@ -346,7 +286,7 @@ jobs:
             local value="$2"
 
             if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
-              echo "::error::Newline detected in environment value: $key"
+              echo "::error::Newline detected in $key"
               exit 1
             fi
 
@@ -382,24 +322,14 @@ jobs:
 
           chmod 600 "$DEPLOY_DIR/.env"
 
-          echo "Application environment configured."
-
-      # --------------------------------------
-      # DOWNLOAD MODEL FROM S3
-      # --------------------------------------
-
+      # Download model from S3
       - name: Download ML model from S3
-        shell: bash
         run: |
           set -euo pipefail
 
           DEPLOY_DIR="/opt/agrodoctor-ai"
           MODEL_PATH="$DEPLOY_DIR/best_model.pth"
           TEMP_MODEL="$DEPLOY_DIR/best_model.pth.tmp"
-
-          echo "Downloading model from S3..."
-
-          rm -f "$TEMP_MODEL"
 
           aws s3 cp \
             "s3://${S3_BUCKET_NAME}/best_model.pth" \
@@ -409,60 +339,44 @@ jobs:
           test -s "$TEMP_MODEL"
 
           mv "$TEMP_MODEL" "$MODEL_PATH"
-
           chmod 644 "$MODEL_PATH"
 
-          echo "Model download completed."
           ls -lh "$MODEL_PATH"
 
-      # --------------------------------------
-      # DEPLOY CONTAINERS
-      # --------------------------------------
-
-      - name: Deploy application with Docker Compose
-        shell: bash
+      # Login to ECR using EC2 IAM role
+      - name: Login to Amazon ECR
         run: |
           set -euo pipefail
 
-          DEPLOY_DIR="/opt/agrodoctor-ai"
+          ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
 
-          cd "$DEPLOY_DIR"
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login \
+              --username AWS \
+              --password-stdin "$ECR_REGISTRY"
 
-          export ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-          export IMAGE_TAG="$GITHUB_SHA"
+      # Pull and deploy prebuilt images
+      - name: Deploy application
+        run: |
+          set -euo pipefail
 
-          echo "Validating Docker Compose configuration..."
+          cd /opt/agrodoctor-ai
 
           docker compose config --quiet
 
-          echo "Pulling application images..."
-
           docker compose pull
-
-          echo "Starting AgroDoctor AI..."
 
           docker compose up -d --remove-orphans
 
-          echo "Waiting for containers to initialize..."
-
-          sleep 15
-
           docker compose ps
 
-      # --------------------------------------
-      # VERIFY DEPLOYMENT
-      # --------------------------------------
-
+      # Verify backend and frontend
       - name: Verify deployment health
         shell: bash
         run: |
           set -euo pipefail
 
-          DEPLOY_DIR="/opt/agrodoctor-ai"
-
-          cd "$DEPLOY_DIR"
-
-          echo "Checking backend health..."
+          cd /opt/agrodoctor-ai
 
           BACKEND_HEALTHY=false
 
@@ -470,56 +384,46 @@ jobs:
             if docker compose exec -T backend \
               python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)" \
               >/dev/null 2>&1; then
-
               BACKEND_HEALTHY=true
               break
             fi
 
-            echo "Waiting for backend... attempt $attempt/30"
+            echo "Waiting for backend: $attempt/30"
             sleep 10
           done
 
           if [ "$BACKEND_HEALTHY" != "true" ]; then
-            echo "::error::Backend health verification failed."
+            echo "::error::Backend health check failed."
             docker compose logs --tail=100 backend
             exit 1
           fi
 
           echo "Backend is healthy."
 
-          echo "Checking frontend..."
-
           FRONTEND_HEALTHY=false
 
           for attempt in $(seq 1 15); do
             if curl --fail --silent \
               http://127.0.0.1:3000/ >/dev/null; then
-
               FRONTEND_HEALTHY=true
               break
             fi
 
-            echo "Waiting for frontend... attempt $attempt/15"
+            echo "Waiting for frontend: $attempt/15"
             sleep 5
           done
 
           if [ "$FRONTEND_HEALTHY" != "true" ]; then
-            echo "::error::Frontend health verification failed."
+            echo "::error::Frontend health check failed."
             docker compose logs --tail=100 frontend
             exit 1
           fi
 
           echo "Frontend is healthy."
-          echo "AgroDoctor AI deployment verification passed."
+          echo "AgroDoctor AI deployment successful."
 
-      # --------------------------------------
-      # LOGOUT FROM ECR
-      # --------------------------------------
-
-      - name: Logout from Amazon ECR
+      - name: Logout from ECR
         if: always()
-        shell: bash
         run: |
           ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
-
           docker logout "$ECR_REGISTRY" || true

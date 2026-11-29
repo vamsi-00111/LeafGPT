@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
+
 # Install uv
 COPY --from=ghcr.io/astral-sh/uv:0.8.15 /uv /uvx /bin/
 
