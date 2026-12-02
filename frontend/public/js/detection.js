@@ -1,8 +1,17 @@
 
 document.addEventListener("DOMContentLoaded", () => {
+
+    // =========================================
+    // DOM ELEMENTS
+    // =========================================
+
     const uploadArea = document.getElementById("uploadArea");
     const fileInput = document.getElementById("plantImage");
+
     const imagePreview = document.getElementById("imagePreview");
+    const imagePreviewWrapper = document.getElementById("imagePreviewWrapper");
+    const boundingBoxLayer = document.getElementById("boundingBoxLayer");
+
     const fileInformation = document.getElementById("fileInformation");
 
     const predictBtn = document.getElementById("predictBtn");
@@ -16,6 +25,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
+
+    // =========================================
+    // STATUS HANDLING
+    // =========================================
+
     function showStatus(message, type) {
         statusBox.textContent = message;
         statusBox.className = `status ${type}`;
@@ -26,7 +40,13 @@ document.addEventListener("DOMContentLoaded", () => {
         statusBox.className = "status";
     }
 
+
+    // =========================================
+    // ELEMENT CREATION
+    // =========================================
+
     function createElement(tag, className, text) {
+
         const element = document.createElement(tag);
 
         if (className) {
@@ -40,7 +60,13 @@ document.addEventListener("DOMContentLoaded", () => {
         return element;
     }
 
+
+    // =========================================
+    // STATISTICS CARD
+    // =========================================
+
     function createStatCard(label, value, color) {
+
         const card = createElement("div", "prediction-stat-card");
 
         const heading = createElement(
@@ -64,16 +90,25 @@ document.addEventListener("DOMContentLoaded", () => {
         return card;
     }
 
+
+    // =========================================
+    // NORMALIZE BACKEND RESPONSE
+    // =========================================
+
     function normalizeResponse(data) {
+
         if (typeof data === "string") {
+
             try {
                 data = JSON.parse(data);
             } catch {
-                throw new Error("The prediction response is not valid JSON.");
+                throw new Error(
+                    "The prediction response is not valid JSON."
+                );
             }
         }
 
-        // Support APIs that wrap their result inside a data property.
+        // Support APIs that wrap results inside a data property.
         if (
             data &&
             typeof data === "object" &&
@@ -85,6 +120,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         if (!data || !Array.isArray(data.detections)) {
+
             throw new Error(
                 "The backend response does not contain a valid detections array."
             );
@@ -93,7 +129,13 @@ document.addEventListener("DOMContentLoaded", () => {
         return data;
     }
 
+
+    // =========================================
+    // CONFIDENCE FORMATTING
+    // =========================================
+
     function formatConfidence(value) {
+
         const confidence = Number(value);
 
         if (!Number.isFinite(confidence)) {
@@ -107,21 +149,133 @@ document.addEventListener("DOMContentLoaded", () => {
         return Math.min(100, Math.max(0, percentage));
     }
 
+
+    // =========================================
+    // DRAW BOUNDING BOXES
+    // =========================================
+
+    function drawBoundingBoxes(detections) {
+
+        // Remove previous bounding boxes.
+        boundingBoxLayer.replaceChildren();
+
+        const imageWidth = imagePreview.naturalWidth;
+        const imageHeight = imagePreview.naturalHeight;
+
+        if (!imageWidth || !imageHeight) {
+            console.warn("Image dimensions are not available.");
+            return;
+        }
+
+        const containerWidth = imagePreview.clientWidth;
+        const containerHeight = imagePreview.clientHeight;
+
+        // Calculate the scaling factor for object-fit: contain.
+        const scale = Math.min(
+            containerWidth / imageWidth,
+            containerHeight / imageHeight
+        );
+
+        const renderedWidth = imageWidth * scale;
+        const renderedHeight = imageHeight * scale;
+
+        // Calculate empty space around the displayed image.
+        const offsetX = (containerWidth - renderedWidth) / 2;
+        const offsetY = (containerHeight - renderedHeight) / 2;
+
+        detections.forEach((detection) => {
+
+            if (
+                !Array.isArray(detection.bbox) ||
+                detection.bbox.length !== 4
+            ) {
+                console.warn("Invalid bounding box:", detection);
+                return;
+            }
+
+            const [x1, y1, x2, y2] = detection.bbox.map(Number);
+
+            if (![x1, y1, x2, y2].every(Number.isFinite)) {
+                return;
+            }
+
+            // Convert original image coordinates into displayed coordinates.
+            const left = offsetX + x1 * scale;
+            const top = offsetY + y1 * scale;
+
+            const width = (x2 - x1) * scale;
+            const height = (y2 - y1) * scale;
+
+            if (width <= 0 || height <= 0) {
+                return;
+            }
+
+            const box = createElement("div", "detection-box");
+
+            box.style.left = `${left}px`;
+            box.style.top = `${top}px`;
+            box.style.width = `${width}px`;
+            box.style.height = `${height}px`;
+
+            // Disease name and confidence label.
+            const confidence = formatConfidence(
+                detection.confidence
+            );
+
+            const label = createElement(
+                "span",
+                "detection-box-label"
+            );
+
+            label.textContent =
+                `${detection.disease || "Unknown"} ${
+                    confidence !== null
+                        ? confidence.toFixed(1) + "%"
+                        : ""
+                }`;
+
+            box.appendChild(label);
+
+            boundingBoxLayer.appendChild(box);
+        });
+    }
+
+
+    // =========================================
+    // DISPLAY PREDICTION RESULT
+    // =========================================
+
     function showResult(rawData) {
+
         resultContent.replaceChildren();
 
         const data = normalizeResponse(rawData);
         const detections = data.detections;
 
+        // Draw bounding boxes on uploaded image.
+        drawBoundingBoxes(detections);
+
+        // No disease detected.
         if (detections.length === 0) {
+
             const empty = createElement(
                 "div",
                 "prediction-empty"
             );
 
             empty.append(
-                createElement("div", "prediction-empty-icon", "🌿"),
-                createElement("h3", "", "No disease detected"),
+                createElement(
+                    "div",
+                    "prediction-empty-icon",
+                    "🌿"
+                ),
+
+                createElement(
+                    "h3",
+                    "",
+                    "No disease detected"
+                ),
+
                 createElement(
                     "p",
                     "",
@@ -130,13 +284,19 @@ document.addEventListener("DOMContentLoaded", () => {
             );
 
             resultContent.appendChild(empty);
+
             return;
         }
 
-        // Group detections by disease name.
+
+        // =====================================
+        // GROUP DETECTIONS BY DISEASE
+        // =====================================
+
         const diseaseGroups = new Map();
 
         detections.forEach((detection) => {
+
             const disease = detection.disease || "Unknown disease";
 
             if (!diseaseGroups.has(disease)) {
@@ -146,6 +306,11 @@ document.addEventListener("DOMContentLoaded", () => {
             diseaseGroups.get(disease).push(detection);
         });
 
+
+        // =====================================
+        // CONFIDENCE STATISTICS
+        // =====================================
+
         const validConfidences = detections
             .map(d => formatConfidence(d.confidence))
             .filter(value => value !== null);
@@ -154,7 +319,11 @@ document.addEventListener("DOMContentLoaded", () => {
             ? Math.max(...validConfidences)
             : null;
 
-        // Header
+
+        // =====================================
+        // REPORT HEADER
+        // =====================================
+
         const header = createElement(
             "div",
             "prediction-report-header"
@@ -163,16 +332,19 @@ document.addEventListener("DOMContentLoaded", () => {
         const titleArea = createElement("div");
 
         titleArea.append(
+
             createElement(
                 "div",
                 "prediction-eyebrow",
                 "AI ANALYSIS REPORT"
             ),
+
             createElement(
                 "h2",
                 "prediction-report-title",
                 "Plant Disease Analysis"
             ),
+
             createElement(
                 "p",
                 "prediction-report-subtitle",
@@ -190,21 +362,28 @@ document.addEventListener("DOMContentLoaded", () => {
 
         resultContent.appendChild(header);
 
-        // Overall statistics
+
+        // =====================================
+        // OVERALL STATISTICS
+        // =====================================
+
         const stats = createElement(
             "div",
             "prediction-stats"
         );
 
         stats.append(
+
             createStatCard(
                 "Detected diseases",
                 diseaseGroups.size
             ),
+
             createStatCard(
                 "Detected regions",
                 detections.length
             ),
+
             createStatCard(
                 "Highest confidence",
                 highestConfidence !== null
@@ -216,7 +395,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
         resultContent.appendChild(stats);
 
-        // Disease details
+
+        // =====================================
+        // DISEASE DETAILS
+        // =====================================
+
         const diseaseSection = createElement(
             "div",
             "prediction-disease-section"
@@ -230,7 +413,9 @@ document.addEventListener("DOMContentLoaded", () => {
             )
         );
 
+
         diseaseGroups.forEach((regions, diseaseName) => {
+
             const diseaseCard = createElement(
                 "div",
                 "prediction-disease-card"
@@ -244,16 +429,19 @@ document.addEventListener("DOMContentLoaded", () => {
             const diseaseInfo = createElement("div");
 
             diseaseInfo.append(
+
                 createElement(
                     "span",
                     "prediction-disease-label",
                     "IDENTIFIED DISEASE"
                 ),
+
                 createElement(
                     "h3",
                     "prediction-disease-name",
                     diseaseName
                 ),
+
                 createElement(
                     "p",
                     "prediction-region-count",
@@ -264,6 +452,8 @@ document.addEventListener("DOMContentLoaded", () => {
             diseaseHeader.appendChild(diseaseInfo);
             diseaseCard.appendChild(diseaseHeader);
 
+
+            // Confidence section.
             const confidenceSection = createElement(
                 "div",
                 "prediction-confidence-section"
@@ -277,7 +467,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 )
             );
 
+
             regions.forEach((region, index) => {
+
                 const percentage = formatConfidence(
                     region.confidence
                 );
@@ -293,11 +485,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 );
 
                 regionHeader.append(
+
                     createElement(
                         "span",
                         "",
                         `Region ${index + 1}`
                     ),
+
                     createElement(
                         "strong",
                         "",
@@ -306,6 +500,7 @@ document.addEventListener("DOMContentLoaded", () => {
                             : "Unavailable"
                     )
                 );
+
 
                 const track = createElement(
                     "div",
@@ -317,25 +512,33 @@ document.addEventListener("DOMContentLoaded", () => {
                     "prediction-progress-fill"
                 );
 
-                if (percentage !== null) {
-                    fill.style.width = `${percentage}%`;
-                } else {
-                    fill.style.width = "0%";
-                }
+                fill.style.width = percentage !== null
+                    ? `${percentage}%`
+                    : "0%";
 
                 track.appendChild(fill);
+
                 regionItem.append(regionHeader, track);
+
                 confidenceSection.appendChild(regionItem);
             });
 
+
             diseaseCard.appendChild(confidenceSection);
+
             diseaseSection.appendChild(diseaseCard);
         });
 
+
         resultContent.appendChild(diseaseSection);
 
-        // Filename
+
+        // =====================================
+        // FILENAME
+        // =====================================
+
         if (data.filename) {
+
             resultContent.appendChild(
                 createElement(
                     "p",
@@ -345,14 +548,24 @@ document.addEventListener("DOMContentLoaded", () => {
             );
         }
 
-        // Safety and interpretation note
+
+        // =====================================
+        // DISCLAIMER
+        // =====================================
+
         const note = createElement(
             "div",
             "prediction-disclaimer"
         );
 
         note.append(
-            createElement("strong", "", "Important: "),
+
+            createElement(
+                "strong",
+                "",
+                "Important: "
+            ),
+
             document.createTextNode(
                 "These are AI model predictions, not confirmed laboratory diagnoses. Confidence scores indicate model confidence in its detections, not disease severity."
             )
@@ -361,7 +574,13 @@ document.addEventListener("DOMContentLoaded", () => {
         resultContent.appendChild(note);
     }
 
+
+    // =========================================
+    // SELECT IMAGE
+    // =========================================
+
     function selectFile(file) {
+
         clearStatus();
 
         if (!file) return;
@@ -373,31 +592,42 @@ document.addEventListener("DOMContentLoaded", () => {
         ];
 
         if (!allowedTypes.includes(file.type)) {
+
             showStatus(
                 "Please select a JPG, JPEG, PNG or WEBP image.",
                 "error"
             );
+
             return;
         }
 
         if (file.size > MAX_FILE_SIZE) {
+
             showStatus(
                 "Image size must be below 10 MB.",
                 "error"
             );
+
             return;
         }
 
         selectedFile = file;
 
+        // Revoke previous preview URL.
         if (previewUrl) {
             URL.revokeObjectURL(previewUrl);
         }
 
         previewUrl = URL.createObjectURL(file);
 
+        // Display selected image.
+        imagePreviewWrapper.style.display = "block";
+
         imagePreview.src = previewUrl;
         imagePreview.style.display = "block";
+
+        // Clear old bounding boxes.
+        boundingBoxLayer.replaceChildren();
 
         fileInformation.textContent =
             `${file.name} · ${(file.size / (1024 * 1024)).toFixed(2)} MB`;
@@ -413,36 +643,63 @@ document.addEventListener("DOMContentLoaded", () => {
         );
     }
 
+
+    // =========================================
+    // UPLOAD AREA EVENTS
+    // =========================================
+
     uploadArea.addEventListener("click", () => {
         fileInput.click();
     });
+
 
     fileInput.addEventListener("change", (event) => {
         selectFile(event.target.files[0]);
     });
 
+
+    // Drag over.
     uploadArea.addEventListener("dragover", (event) => {
+
         event.preventDefault();
+
         uploadArea.classList.add("dragover");
     });
 
+
+    // Drag leave.
     uploadArea.addEventListener("dragleave", () => {
+
         uploadArea.classList.remove("dragover");
     });
 
+
+    // Drop image.
     uploadArea.addEventListener("drop", (event) => {
+
         event.preventDefault();
+
         uploadArea.classList.remove("dragover");
 
-        selectFile(event.dataTransfer.files[0]);
+        const file = event.dataTransfer.files[0];
+
+        selectFile(file);
     });
+
+
+    // =========================================
+    // PREDICT DISEASE
+    // =========================================
 
     predictBtn.addEventListener("click", async () => {
+
         if (!selectedFile) {
+
             showStatus(
                 "Please select an image first.",
                 "error"
             );
+
             return;
         }
 
@@ -458,6 +715,7 @@ document.addEventListener("DOMContentLoaded", () => {
             "Analyzing image. Please wait...";
 
         try {
+
             const result = await window.AgroDoctorAPI.predictDisease(
                 selectedFile
             );
@@ -470,7 +728,11 @@ document.addEventListener("DOMContentLoaded", () => {
             );
 
         } catch (error) {
-            showStatus(error.message, "error");
+
+            showStatus(
+                error.message,
+                "error"
+            );
 
             resultContent.replaceChildren(
                 createElement(
@@ -486,22 +748,36 @@ document.addEventListener("DOMContentLoaded", () => {
             );
 
         } finally {
+
             predictBtn.disabled = false;
             predictBtn.textContent = "Detect Disease";
         }
     });
 
+
+    // =========================================
+    // RESET
+    // =========================================
+
     resetBtn.addEventListener("click", () => {
+
         selectedFile = null;
+
         fileInput.value = "";
 
         if (previewUrl) {
+
             URL.revokeObjectURL(previewUrl);
+
             previewUrl = null;
         }
 
         imagePreview.removeAttribute("src");
         imagePreview.style.display = "none";
+
+        imagePreviewWrapper.style.display = "none";
+
+        boundingBoxLayer.replaceChildren();
 
         fileInformation.textContent = "";
 
@@ -518,4 +794,5 @@ document.addEventListener("DOMContentLoaded", () => {
             )
         );
     });
+
 });
